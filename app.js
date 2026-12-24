@@ -253,9 +253,10 @@ async function showHome() {
   S.view = 'home'; S.project = null;
   await loadProjects();
   const list = S.projects.map((p) =>
-    '<div class="card"><button class="proj" data-open="' + esc(p.id) + '"><b>' + esc(p.name || 'Sans nom') + '</b>' +
+    '<div class="card prow"><button class="proj" data-open="' + esc(p.id) + '"><b>' + esc(p.name || 'Sans nom') + '</b>' +
     '<span>' + kindLabel(p) + ' · rapport ' + esc(LANGS[p.exportLang]) + ' · ' + plural(p.tables.length, 'tableau') + ', ' + plural(allSteps(p).length, 'étape') +
-    (p.client ? ' · ' + esc(p.client) : '') + '</span></button></div>').join('');
+    (p.client ? ' · ' + esc(p.client) : '') + '</span></button>' +
+    '<button class="pdel" data-delp="' + esc(p.id) + '" aria-label="Supprimer le projet ' + esc(p.name || '') + '">' + I.trash + '</button></div>').join('');
   render(
     '<header class="top"><h1>WIHA Terrain<span class="sub">Études d\'accès · itinéraire détaillé</span></h1>' +
     '<button class="ib" id="hmenu" aria-label="Plus d\'options">' + I.more + '</button></header>' +
@@ -269,6 +270,27 @@ async function showHome() {
     if (i === 1) showSettings();
   };
   $$('[data-open]').forEach((b) => { b.onclick = () => showProject(b.dataset.open); });
+  $$('[data-delp]').forEach((b) => { b.onclick = async () => {
+    const p = S.projects.find((x) => x.id === b.dataset.delp);
+    if (p && await deleteProject(p)) showHome();
+  }; });
+}
+
+// suppression d'un projet (accueil ou menu du projet), après confirmation
+async function deleteProject(p) {
+  const total = allSteps(p).length;
+  const ok = await dialog({ title: 'Supprimer le projet ?', text: '« ' + p.name + ' » (' + plural(p.tables.length, 'tableau') + ', ' + plural(total, 'étape') +
+    ', photos comprises) sera effacé de ce téléphone. Cette action est définitive : exportez une sauvegarde avant si besoin.', ok: 'Supprimer', danger: true });
+  if (!ok) return false;
+  const b = busy('Suppression…');
+  try {
+    for (const s of allSteps(p)) await delPhotos(s.photos);
+    await DB.del('projects', p.id);
+    const d = await DB.get('meta', 'draft');
+    if (d && d.projectId === p.id) await DB.del('meta', 'draft');
+  } finally { b.close(); }
+  toast('Projet supprimé');
+  return true;
 }
 
 // ---------------------------------------------------------------- nouveau projet : 1) type  2) langues  3) nom
@@ -445,10 +467,7 @@ async function showProject(id) {
     const i = await actionSheet(p.name, [{ label: 'Modifier les infos du projet' }, { label: 'Exporter une sauvegarde (.zip)' }, { label: 'Supprimer le projet', danger: true }]);
     if (i === 0) projectForm(p);
     if (i === 1) exportBackup(p);
-    if (i === 2) {
-      const ok = await dialog({ title: 'Supprimer le projet ?', text: '« ' + p.name + ' », ses ' + plural(p.tables.length, 'tableau') + ' et ' + plural(total, 'étape') + ' (photos comprises) seront effacés de ce téléphone. Cette action est définitive.', ok: 'Supprimer', danger: true });
-      if (ok) { for (const s of allSteps(p)) await delPhotos(s.photos); await DB.del('projects', p.id); toast('Projet supprimé'); showHome(); }
-    }
+    if (i === 2 && await deleteProject(p)) showHome();
   };
   $$('[data-edit]').forEach((b) => b.onclick = () => openStep(p, ti, +b.dataset.edit));
   $$('[data-up]').forEach((b) => b.onclick = () => move(p, T, +b.dataset.up, -1));

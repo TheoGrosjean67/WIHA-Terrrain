@@ -23,7 +23,7 @@
 
   const EMU_IN = 914400;
   const PHOTO_MAX_W = 4.33;               // pouces : largeur utile de la colonne photo
-  const PHOTO_MAX_H = { 1: 3.25, 2: 3.25, 3: 3.05 }; // 3 photos tiennent sur une page
+  const PHOTO_MAX_H = { 1: 3.25, 2: 3.25, 3: 3.2 }; // ~11 × 8 cm : 3 photos remplissent une page (petite marge de sécurité)
 
   // ---------- utilitaires XML ----------
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -116,6 +116,8 @@
    */
   async function generate({ project, tables, steps, templateBytes, JSZip, outputType }) {
     if (!tables) tables = [{ title: null, steps: steps || [] }];
+    // un tableau sans étape n'apparaît pas dans le rapport (sauf s'il est le seul)
+    if (tables.some((t) => (t.steps || []).length)) tables = tables.filter((t) => (t.steps || []).length);
     const lang = LANG[(project.template || 'FR').slice(0, 2)] || LANG.FR;
     const zip = await JSZip.loadAsync(templateBytes);
     let doc = await zip.file('word/document.xml').async('string');
@@ -143,7 +145,7 @@
     const t52 = tbls[i52].xml;
     const r52 = rowsOf(t52);
     const head52 = t52.slice(0, r52[0].start);
-    const hdrRow = r52[0].xml;
+    const hdrRow = r52[0].xml.replace(/<w:pPr>/g, '<w:pPr><w:keepNext/>').replace(/<w:p(\s[^>]*)?>(?!<w:pPr>)/g, '<w:p$1><w:pPr><w:keepNext/></w:pPr>');
     const tplRow = r52[1].xml;
     const tail52 = t52.slice(r52[r52.length - 1].end);
     const c = cellsOf(tplRow);
@@ -200,7 +202,7 @@
         media.push({ name, bytes: ph.bytes });
         const rid = newRel('image', 'media/' + name);
         const [cx, cy] = photoSize(ph.w, ph.h, photos.length);
-        pic += '<w:p><w:pPr><w:spacing w:before="0" w:after="' + (i < photos.length - 1 ? 80 : 0) + '" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>' +
+        pic += '<w:p><w:pPr><w:spacing w:before="0" w:after="' + (i < photos.length - 1 ? 60 : 0) + '" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>' +
           drawingXml(rid, ++docPr, cx, cy) + '</w:p>';
       });
       pic += '</w:tc>';
@@ -295,7 +297,15 @@
     }
 
     // ----- réassembler (de la fin vers le début pour garder les positions) -----
-    const edits = [[{ start: regionStart, end: tbls[i52].end }, new52]];
+    // le paragraphe vide qui suit le tableau est réduit à presque rien : sinon, quand 3 photos
+    // remplissent la page, il part seul sur une page blanche avant la partie suivante
+    let regionEnd = tbls[i52].end;
+    const nextP = doc.slice(regionEnd).match(/^<w:p(?:\s[^>]*)?>(?:<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<\/w:pPr>)?<\/w:p>/);
+    if (nextP && !nextP[0].includes('<w:sectPr')) {
+      new52 += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+      regionEnd += nextP[0].length;
+    }
+    const edits = [[{ start: regionStart, end: regionEnd }, new52]];
     if (new61) edits.push([tbls[i61], new61]);
     edits.sort((a, b) => b[0].start - a[0].start).forEach(([t, x]) => { doc = doc.slice(0, t.start) + x + doc.slice(t.end); });
 

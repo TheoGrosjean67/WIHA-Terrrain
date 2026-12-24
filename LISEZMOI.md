@@ -28,6 +28,8 @@ Après ce premier lancement avec du réseau, l'application et les six modèles W
 
 ## 3. Utilisation
 
+Sur la page d'accueil, l'icône **corbeille** à droite d'un projet le supprime, après confirmation. Les photos sont supprimées avec le projet : exportez une sauvegarde avant si besoin.
+
 **Nouveau projet**, en trois écrans :
 1. **Type de rapport** : Éolien ou Général.
 2. **Langue du rapport** : Français, English ou Deutsch. En dessous, choisissez la **langue de saisie** (Français par défaut).
