@@ -65,29 +65,47 @@ const plural = (n, w) => n + ' ' + (n > 1 ? (w === 'tableau' ? 'tableaux' : w + 
 
 // ---------------------------------------------------------------- stockage (IndexedDB)
 const DB = (() => {
-  let dbp;
+  // Safari (iPhone) coupe parfois la connexion IndexedDB quand l'application passe en arrière-plan :
+  // on rouvre la connexion au retour, et on réessaie une fois toute opération qui échoue.
+  let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
     const r = indexedDB.open('wiha-terrain', 1);
     r.onupgradeneeded = () => {
       const d = r.result;
-      d.createObjectStore('projects', { keyPath: 'id' });
-      d.createObjectStore('photos', { keyPath: 'id' });
-      d.createObjectStore('meta');
+      if (!d.objectStoreNames.contains('projects')) d.createObjectStore('projects', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
     };
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const d = r.result;
+      d.onclose = () => { dbp = null; };
+      d.onversionchange = () => { d.close(); dbp = null; };
+      res(d);
+    };
+    r.onerror = () => { dbp = null; rej(r.error); };
+    r.onblocked = () => { dbp = null; rej(new Error('base de données bloquée, fermez les autres onglets de l\'application')); };
   }));
-  const tx = async (store, mode, fn) => {
+  const reset = async () => { const old = dbp; dbp = null; try { (await old).close(); } catch (e) { /* déjà fermée */ } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reset(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) reset(); });
+  const once = async (store, mode, fn) => {
     const d = await open();
     return new Promise((res, rej) => {
-      const t = d.transaction(store, mode);
+      let t;
+      try { t = d.transaction(store, mode); } catch (e) { rej(e); return; }
       const s = t.objectStore(store);
       let out;
-      Promise.resolve(fn(s)).then((v) => { out = v; });
+      try { Promise.resolve(fn(s)).then((v) => { out = v; }, rej); } catch (e) { rej(e); return; }
       t.oncomplete = () => res(out);
-      t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error);
+      t.onerror = () => rej(t.error || new Error('erreur de base de données'));
+      t.onabort = () => rej(t.error || new Error('opération annulée'));
     });
+  };
+  const tx = async (store, mode, fn) => {
+    try { return await once(store, mode, fn); } catch (e) {
+      await reset();
+      return once(store, mode, fn);
+    }
   };
   const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   return {
@@ -97,6 +115,10 @@ const DB = (() => {
     del: (store, key) => tx(store, 'readwrite', (s) => { s.delete(key); }),
   };
 })();
+
+// aucune erreur silencieuse : tout échec non prévu s'affiche à l'écran
+addEventListener('unhandledrejection', (e) => { const r = e.reason; toast('Erreur : ' + ((r && (r.message || r.name)) || r), 6000); });
+addEventListener('error', (e) => { if (e.message) toast('Erreur : ' + e.message, 6000); });
 
 // anciens projets (modèle « FR_general ») -> type + langues ; numéros explicites
 function migrate(p) {
@@ -302,7 +324,9 @@ function wizName(p) {
     if (!title) { toast('Indiquez le titre du tableau 5.2'); $('#ttitle').focus(); return; }
     p.name = name; p.client = $('#pclient').value.trim();
     p.tables = [{ id: uid(), title, steps: [] }];
-    await saveProject(p);
+    const btn = $('#savep'); btn.disabled = true;
+    try { await saveProject(p); }
+    catch (e) { btn.disabled = false; dialog({ title: 'Le projet n\'a pas pu être enregistré', text: (e.message || e.name || String(e)) + '. Fermez puis rouvrez l\'application et réessayez.', cancel: null }); return; }
     showProject(p.id);
   };
   setTimeout(() => { const el = $('#pname'); if (el) el.focus(); }, 100);

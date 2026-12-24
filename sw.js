@@ -1,6 +1,6 @@
 /* WIHA Terrain – fonctionnement hors ligne.
    Changer VERSION à chaque mise à jour des fichiers pour que les téléphones la récupèrent. */
-const VERSION = 'wiha-terrain-v3';
+const VERSION = 'wiha-terrain-v4';
 const APP = [
   './', 'index.html', 'app.js', 'docgen.js', 'manifest.webmanifest',
   'lib/leaflet.js', 'lib/leaflet.css', 'lib/jszip.min.js',
