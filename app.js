@@ -438,8 +438,7 @@ async function showProject(id) {
     '<button id="addt" class="addt">' + I.plus + 'Tableau</button></nav>' +
     '<main class="withtabs"><div class="thead"><div><span class="tnum">' + tLabel(ti) + '</span><h2>' + esc(T.title) + '</h2><span class="meta">' + plural(n, 'étape') + '</span></div>' +
     '<button class="ib dk" id="tmenu" aria-label="Options du tableau">' + I.more + '</button></div>' +
-    (cards || '<div class="empty"><b>Aucune étape</b>Ajoutez la première étape de ce tableau.</div>') +
-    '<button class="addsim" id="addsim">' + I.sim + 'Ajouter une simulation de giration 2D</button></main>' +
+    (cards || '<div class="empty"><b>Aucune étape</b>Ajoutez la première étape de ce tableau.</div>') + '</main>' +
     '<div class="bar"><button class="btn sec" id="gen"' + (total ? '' : ' disabled') + '>' + I.doc + 'Rapport Word</button>' +
     '<button class="btn pri" id="adds">' + I.plus + 'Étape</button></div>');
   const act = $('.tabs [aria-pressed=true]'); if (act && act.scrollIntoView) act.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -447,7 +446,6 @@ async function showProject(id) {
   $$('img[data-ph]').forEach(async (im) => { im.src = await photoUrl(im.dataset.ph); });
   $('#back').onclick = showHome;
   $('#adds').onclick = () => openStep(p, ti, -1);
-  $('#addsim').onclick = () => openStep(p, ti, -1, null, 'sim');
   $('#gen').onclick = () => exportFlow(p);
   $('#addt').onclick = () => tableForm(p, -1);
   $$('[data-tab]').forEach((b) => b.onclick = () => { S.tab[p.id] = +b.dataset.tab; showProject(p.id); });
@@ -577,12 +575,13 @@ function renderStep(p) {
       '<button data-tt="' + esc(t.id) + '" aria-pressed="' + (t.id === E.targetId) + '"><b>' + tLabel(i) + '</b> ' + esc(t.title) + '</button>').join('') + '</div></div>' : '') +
     '<div class="f"><label for="num">Numéro <span class="hint">(libre : 7, 7bis, 12…)</span></label><div class="numbox">' +
     '<div class="numbadge" id="nb" style="background:' + lv.color + ';color:' + lv.ink + '"></div>' +
-    '<input type="text" id="num" inputmode="text" autocomplete="off" value="' + esc(s.num) + '" style="max-width:140px;font-weight:700;font-size:18px"></div></div>' +
+    '<input type="text" id="num" inputmode="text" autocomplete="off" value="' + esc(s.num) + '" style="max-width:110px;font-weight:700;font-size:18px">' +
+    '<label class="sw"><input type="checkbox" id="simsw"' + (sim ? ' checked' : '') + '><span class="track" aria-hidden="true"></span><span class="swl">Simulation de giration 2D</span></label></div></div>' +
     '<div class="f"><span class="lab">Criticité</span><div class="levels">' + LEVELS.map((l) =>
       '<button data-lv="' + l.key + '" aria-pressed="' + (l.key === s.level) + '" style="background:' + l.color + ';color:' + l.ink + '">' + l.label + '</button>').join('') + '</div></div>' +
     (sim ? '<div class="siminfo">' + I.sim + '<div><b>' + SIM_LABEL + '</b>Le commentaire est fixe (traduit automatiquement selon la langue du rapport). ' +
       'Dans le Word, l\'étape contient un grand cadre en pointillés sur toute la largeur : vous y collez l\'image de la simulation en modifiant le rapport, comme pour les cartes. ' +
-      'Elle n\'apparaît pas dans le tableau récapitulatif 6.1.</div></div>' : (
+      'Elle n\'apparaît pas dans le tableau récapitulatif 6.1. Désactivez l\'interrupteur pour revenir à une étape normale.</div></div>' : (
     '<div class="f"><label for="com">Commentaire <span class="hint">(titre de l\'étape, remplace « XX »)</span>' + lang + '</label><textarea id="com" rows="2" placeholder="Ex. : giratoire D2 / A34">' + esc(s.comment) + '</textarea></div>' +
     '<div class="f"><label for="rm">À aménager / enlever <span class="hint">(une ligne = une puce)</span></label><textarea id="rm" placeholder="Ex. : 1 × AB3a">' + esc(s.remove) + '</textarea></div>' +
     '<div class="f"><label for="ins">À aménager / poser <span class="hint">(une ligne = une puce)</span></label><textarea id="ins" placeholder="Ex. : plaques de répartition">' + esc(s.install) + '</textarea></div>' +
@@ -607,7 +606,19 @@ function renderStep(p) {
   const bindText = (id, key) => { const el = $('#' + id); if (el) el.addEventListener('input', () => { s[key] = el.value; saveDraft(); }); };
   bindText('com', 'comment'); bindText('rm', 'remove'); bindText('ins', 'install');
   $$('[data-tt]').forEach((b) => b.onclick = () => { E.targetId = b.dataset.tt; saveDraft(); renderStep(p); });
-  pressGroup('data-lv', (v) => { s.level = v; const l = LV[v]; nb.style.background = l.color; nb.style.color = l.ink; saveDraft(); });
+  pressGroup('data-lv', (v) => { s.level = v; E.lvTouched = true; const l = LV[v]; nb.style.background = l.color; nb.style.color = l.ink; saveDraft(); });
+  $('#simsw').addEventListener('change', (e) => {
+    if (e.target.checked) {
+      s.type = 'sim';
+      if (E.index < 0 && !E.lvTouched) {
+        const T = p.tables.find((t) => t.id === E.targetId) || p.tables[0];
+        const prev = T.steps[T.steps.length - 1];
+        if (prev && prev.level) s.level = prev.level;
+      }
+    }
+    else { delete s.type; ['comment', 'remove', 'install'].forEach((k) => { if (s[k] == null) s[k] = ''; }); if (s.lat === undefined) { s.lat = null; s.lng = null; } }
+    saveDraft(); renderStep(p);
+  });
   if (sim) { $('#cancel').onclick = () => cancelStep(p); $('#ok').onclick = () => commitStep(p); return; }
   $('#omap').onclick = () => openMap(p);
   $('#here').onclick = () => locate().then((c) => { s.lat = c[0]; s.lng = c[1]; saveDraft(); renderStep(p); toast('Position enregistrée (±' + Math.round(c[2]) + ' m)'); }).catch((e) => toast(e.message, 4000));
@@ -659,6 +670,14 @@ async function commitStep(p) {
   const E = S.edit;
   E.step.num = String(E.step.num || '').trim();
   if (!E.step.num) { toast('Indiquez un numéro d\'étape'); $('#num').focus(); return; }
+  if (E.step.type === 'sim') {
+    const st = E.step;
+    const had = lines(st.comment).length || lines(st.remove).length || lines(st.install).length || hasCoord(st) || (st.photos || []).length;
+    if (had && !(await dialog({ title: 'Créer une simulation ?', text: 'Les textes, coordonnées et photos saisis pour cette étape seront supprimés : une simulation de giration 2D n\'en contient pas.', ok: 'Continuer', cancel: 'Revenir' }))) return;
+    for (const id of st.photos || []) { if (E.added.includes(id)) await delPhotos([id]); else E.removed.push(id); }
+    E.added = [];
+    st.photos = []; delete st.comment; delete st.remove; delete st.install; delete st.lat; delete st.lng; delete st.tr;
+  }
   p = await getProject(E.projectId);
   const src = p.tables.find((t) => t.id === E.tableId) || p.tables[0];
   const dst = p.tables.find((t) => t.id === E.targetId) || src;

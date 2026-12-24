@@ -54,11 +54,12 @@ Sur la page d'accueil, l'icône **corbeille** à droite d'un projet le supprime,
 - **Photo** : ouvre l'appareil photo, une photo par appui, 3 au maximum. Chaque photo est enregistrée en paysage **1600 × 1200**. Une photo dans un autre format est recadrée au centre.
 - **Valider l'étape** : enregistre l'étape et revient à la liste. Si le numéro existe déjà, l'application le signale.
 
-**Simulation de giration 2D** : sous la liste des étapes, le bouton **Ajouter une simulation de giration 2D** crée une étape qui suit les autres.
-- On y choisit seulement le numéro et la criticité (celle de l'étape précédente est proposée).
+**Simulation de giration 2D** : dans le formulaire d'une étape, activez l'interrupteur **Simulation de giration 2D**, à côté du numéro.
+- Il ne reste alors que le numéro et la criticité à choisir. Sur une nouvelle étape, la criticité de l'étape précédente est reprise si vous n'en avez pas choisi.
 - Le commentaire est fixe : « Simulation de giration 2D », traduit selon la langue du rapport.
 - Dans le Word, la ligne contient ce titre et un grand cadre en pointillés sur la largeur des colonnes texte et photos. Collez-y l'image de la simulation en modifiant le rapport, comme pour les cartes.
 - Ces étapes n'apparaissent pas dans le tableau récapitulatif 6.1.
+- En désactivant l'interrupteur, une simulation redevient une étape normale.
 
 **Liste des étapes** :
 - Appuyer sur une étape pour la **modifier**.

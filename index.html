@@ -191,6 +191,15 @@ main.withtabs{padding-top:8px}
 .siminfo{display:flex;gap:12px;background:#F4F7FA;border:2px dashed #9FB3C8;border-radius:14px;padding:14px;font-size:14px;color:var(--muted)}
 .siminfo svg{width:32px;height:32px;color:var(--teal)}
 .siminfo b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.numbox{flex-wrap:wrap}
+.sw{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;flex:1;min-width:150px}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw .track{flex:none;width:51px;height:31px;border-radius:16px;background:#d3dbe4;position:relative;transition:background .2s}
+.sw .track::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+.sw input:checked+.track{background:var(--teal)}
+.sw input:checked+.track::after{transform:translateX(20px)}
+.sw input:focus-visible+.track{outline:3px solid rgba(14,124,116,.4);outline-offset:2px}
+.sw .swl{font-size:14px;font-weight:700;color:var(--ink);line-height:1.2}
 .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
 </style>
 </head>
