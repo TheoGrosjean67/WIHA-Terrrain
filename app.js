@@ -244,7 +244,7 @@ function actionSheet(title, items, sub) {
   });
 }
 
-function render(html) { $('#app').innerHTML = html; window.scrollTo(0, 0); }
+function render(html, keepScroll) { $('#app').innerHTML = html; if (!keepScroll) window.scrollTo(0, 0); }
 const pressGroup = (attr, onPick) => $$('[' + attr + ']').forEach((b) => b.onclick = () => {
   $$('[' + attr + ']').forEach((x) => x.setAttribute('aria-pressed', x === b));
   onPick(b.getAttribute(attr));
@@ -393,7 +393,7 @@ function projectForm(p) {
 }
 
 // ---------------------------------------------------------------- écran : liste des étapes
-async function showProject(id) {
+async function showProject(id, opt = {}) {
   const p = await getProject(id);
   if (!p) return showHome();
   S.view = 'project'; S.project = p;
@@ -405,7 +405,7 @@ async function showProject(id) {
     const lv = LV[s.level] || LV.facile;
     if (s.type === 'sim') {
       const num = numOf(s, i);
-      return '<div class="card"><div class="step"><div class="num" style="background:' + lv.color + ';color:' + lv.ink + ';font-size:' + (num.length > 2 ? 16 : 22) + 'px">' + esc(num) + '</div>' +
+      return '<div class="card" data-sid="' + esc(s.id) + '"><div class="step"><div class="num" style="background:' + lv.color + ';color:' + lv.ink + ';font-size:' + (num.length > 2 ? 16 : 22) + 'px">' + esc(num) + '</div>' +
         '<button class="body" data-edit="' + i + '"><p class="ttl simttl">' + I.sim + SIM_LABEL + '</p>' +
         (dups.has(num) ? '<div class="warn">Numéro ' + esc(num) + ' utilisé plusieurs fois</div>' : '') +
         '<div class="meta">' + esc(lv.label) + ' · cadre vide dans le Word, image à coller ensuite</div></button></div>' +
@@ -419,7 +419,7 @@ async function showProject(id) {
     if (rm.length) meta.push('Enlever : ' + rm.join(' / '));
     if (ins.length) meta.push('Poser : ' + ins.join(' / '));
     const num = numOf(s, i);
-    return '<div class="card"><div class="step"><div class="num" style="background:' + lv.color + ';color:' + lv.ink + ';font-size:' + (num.length > 2 ? 16 : 22) + 'px">' + esc(num) + '</div>' +
+    return '<div class="card" data-sid="' + esc(s.id) + '"><div class="step"><div class="num" style="background:' + lv.color + ';color:' + lv.ink + ';font-size:' + (num.length > 2 ? 16 : 22) + 'px">' + esc(num) + '</div>' +
       '<button class="body" data-edit="' + i + '"><p class="ttl">' + esc(lines(s.comment)[0] || 'Sans commentaire') + '</p>' +
       (dups.has(num) ? '<div class="warn">Numéro ' + esc(num) + ' utilisé plusieurs fois</div>' : '') +
       '<div class="meta">' + esc(lv.label) + (meta.length ? ' · ' + esc(meta.join(' · ')) : '') + '</div>' +
@@ -440,9 +440,19 @@ async function showProject(id) {
     '<button class="ib dk" id="tmenu" aria-label="Options du tableau">' + I.more + '</button></div>' +
     (cards || '<div class="empty"><b>Aucune étape</b>Ajoutez la première étape de ce tableau.</div>') + '</main>' +
     '<div class="bar"><button class="btn sec" id="gen"' + (total ? '' : ' disabled') + '>' + I.doc + 'Rapport Word</button>' +
-    '<button class="btn pri" id="adds">' + I.plus + 'Étape</button></div>');
-  const act = $('.tabs [aria-pressed=true]'); if (act && act.scrollIntoView) act.scrollIntoView({ inline: 'center', block: 'nearest' });
-  window.scrollTo(0, 0);
+    '<button class="btn pri" id="adds">' + I.plus + 'Étape</button></div>', true);
+  // onglet actif centré horizontalement, sans faire défiler la page
+  const nav = $('.tabs'), act = $('.tabs [aria-pressed=true]');
+  if (nav && act) nav.scrollLeft = act.offsetLeft - (nav.clientWidth - act.clientWidth) / 2;
+  if (opt.anchor) {
+    // la carte déplacée reste au même endroit de l'écran
+    const el = document.querySelector('[data-sid="' + CSS.escape(opt.anchor.id) + '"]');
+    if (el) {
+      window.scrollBy(0, el.getBoundingClientRect().top - opt.anchor.top);
+      el.classList.add('flash');
+    }
+  } else if (opt.scrollY != null) window.scrollTo(0, opt.scrollY);
+  else if (!opt.keep) window.scrollTo(0, 0);
   $$('img[data-ph]').forEach(async (im) => { im.src = await photoUrl(im.dataset.ph); });
   $('#back').onclick = showHome;
   $('#adds').onclick = () => openStep(p, ti, -1);
@@ -474,7 +484,7 @@ async function showProject(id) {
       p.tables.splice(ti, 1);
       S.tab[p.id] = Math.max(0, ti - 1);
     }
-    await saveProject(p); showProject(p.id);
+    await saveProject(p); showProject(p.id, { keep: true });
   };
   $('#pmenu').onclick = async () => {
     const i = await actionSheet(p.name, [{ label: 'Modifier les infos du projet' }, { label: 'Exporter une sauvegarde (.zip)' }, { label: 'Supprimer le projet', danger: true }]);
@@ -511,22 +521,31 @@ function tableForm(p, ti) {
   setTimeout(() => { const el = $('#ttitle'); if (el) el.focus(); }, 100);
 }
 
+const anchorOf = (id) => {
+  const el = document.querySelector('[data-sid="' + CSS.escape(id) + '"]');
+  return el ? { id, top: el.getBoundingClientRect().top } : null;
+};
 async function move(p, T, i, d) {
   const j = i + d;
   if (j < 0 || j >= T.steps.length) return;
+  const anchor = anchorOf(T.steps[i].id);
   [T.steps[i], T.steps[j]] = [T.steps[j], T.steps[i]];
   await saveProject(p);
-  showProject(p.id);
+  showProject(p.id, anchor ? { anchor } : { keep: true });
 }
 async function duplicate(p, T, i) {
   const s = T.steps[i];
   const photos = [];
   for (const id of s.photos || []) { const n = await clonePhoto(id); if (n) photos.push(n); }
   const num = nextNum(T.steps);
-  T.steps.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(s)), id: uid(), num, photos });
+  const copy = { ...JSON.parse(JSON.stringify(s)), id: uid(), num, photos };
+  T.steps.splice(i + 1, 0, copy);
   await saveProject(p);
   toast('Copie créée avec le n° ' + num + ' (modifiable)');
-  showProject(p.id);
+  const a = anchorOf(s.id);
+  await showProject(p.id, a ? { anchor: a } : { keep: true });
+  const c = document.querySelector('[data-sid="' + CSS.escape(copy.id) + '"]');
+  if (c) c.classList.add('flash');
 }
 async function removeStep(p, T, i) {
   const ok = await dialog({ title: 'Supprimer l\'étape ' + numOf(T.steps[i], i) + ' ?', text: 'L\'étape et ses photos seront effacées. Les numéros des autres étapes ne changent pas.', ok: 'Supprimer', danger: true });
@@ -534,12 +553,13 @@ async function removeStep(p, T, i) {
   const [s] = T.steps.splice(i, 1);
   await delPhotos(s.photos);
   await saveProject(p);
-  showProject(p.id);
+  showProject(p.id, { keep: true });
 }
 // ---------------------------------------------------------------- écran : saisie d'une étape
 // Le brouillon est enregistré à chaque modification : si l'iPhone recharge la page
 // pendant la prise de photo, la saisie est retrouvée telle quelle.
 async function openStep(p, ti, index, draft, type) {
+  if (S.view === 'project') S.listY = window.scrollY;
   const T = p.tables[ti] || p.tables[0];
   const orig = index >= 0 ? T.steps[index] : null;
   const last = T.steps[T.steps.length - 1] || allSteps(p).slice(-1)[0];
@@ -695,7 +715,10 @@ async function commitStep(p) {
   S.edit = null;
   S.tab[p.id] = p.tables.indexOf(dst);
   if (!same) toast('Étape déplacée dans le tableau ' + tLabel(p.tables.indexOf(dst)));
-  showProject(p.id);
+  // retour à la même hauteur dans la liste (en bas pour une nouvelle étape)
+  await showProject(p.id, same && E.index >= 0 && S.listY != null ? { scrollY: S.listY } : { scrollY: document.documentElement.scrollHeight });
+  const c = document.querySelector('[data-sid="' + CSS.escape(E.step.id) + '"]');
+  if (c) c.classList.add('flash');
 }
 async function cancelStep(p) {
   const E = S.edit;
@@ -706,7 +729,7 @@ async function cancelStep(p) {
   await delPhotos(E.added);
   await DB.del('meta', 'draft');
   S.edit = null;
-  showProject(p.id);
+  showProject(p.id, S.listY != null ? { scrollY: S.listY } : {});
 }
 
 // ---------------------------------------------------------------- coordonnées
