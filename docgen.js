@@ -13,11 +13,14 @@
   };
 
   const LANG = {
-    FR: { name: ['[NOM DU PROJET]', '[Nom du projet]'], client: ['[Nom du client]', '[Client]'],
+    FR: { sim: 'Simulation de giration 2D', simPh: '[ Simulation de giration 2D – image à insérer ]',
+          name: ['[NOM DU PROJET]', '[Nom du projet]'], client: ['[Nom du client]', '[Client]'],
           remove: 'Enlever', install: 'Poser', levels: ['Facile', 'Modérée', 'Compliquée', 'Très compliquée'] },
-    EN: { name: ['[PROJECT NAME]', '[Project name]'], client: ['[Client name]', '[Client]'],
+    EN: { sim: '2D swept path simulation', simPh: '[ 2D swept path simulation – insert image ]',
+          name: ['[PROJECT NAME]', '[Project name]'], client: ['[Client name]', '[Client]'],
           remove: 'Remove', install: 'Install', levels: ['Easy', 'Moderate', 'Complex', 'Very complex'] },
-    DE: { name: ['[PROJEKTNAME]', '[Projektname]'], client: ['[Kundenname]', '[Kunde]'],
+    DE: { sim: '2D-Schleppkurvensimulation', simPh: '[ 2D-Schleppkurvensimulation – Bild einfügen ]',
+          name: ['[PROJEKTNAME]', '[Projektname]'], client: ['[Kundenname]', '[Kunde]'],
           remove: 'Entfernen', install: 'Installieren', levels: ['Einfach', 'Mäßig', 'Komplex', 'Sehr komplex'] },
   };
 
@@ -167,6 +170,25 @@
       '<w:r><w:rPr><w:color w:val="6B7C93"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr><w:t>—</w:t></w:r></w:p>';
 
     const media = [];
+    const gridW = [...t52.slice(0, r52[0].start).matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((m) => +m[1]);
+    const W_SIM = (gridW[1] || 3828) + (gridW[2] || 6662);
+    // étape « Simulation de giration 2D » : titre fixe + grand cadre en pointillés (comme les emplacements
+    // des cartes) sur la largeur des colonnes texte et photos ; l'image est collée ensuite dans Word
+    const simRow = (num) => {
+      const inner = W_SIM - 280;
+      const box = '<w:tbl><w:tblPr><w:tblW w:w="' + inner + '" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/>' +
+        '<w:tblCellMar><w:left w:w="10" w:type="dxa"/><w:right w:w="10" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="0"/></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="' + inner + '"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="7900"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="' + inner + '" w:type="dxa"/>' +
+        '<w:tcBorders><w:top w:val="dashed" w:sz="6" w:space="0" w:color="9FB3C8"/><w:left w:val="dashed" w:sz="6" w:space="0" w:color="9FB3C8"/><w:bottom w:val="dashed" w:sz="6" w:space="0" w:color="9FB3C8"/><w:right w:val="dashed" w:sz="6" w:space="0" w:color="9FB3C8"/></w:tcBorders>' +
+        '<w:shd w:val="clear" w:color="auto" w:fill="F4F7FA"/><w:tcMar><w:top w:w="90" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>' +
+        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/><w:iCs/><w:color w:val="6B7C93"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">' + esc(lang.simPh) + '</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+      const cell = '<w:tc><w:tcPr><w:tcW w:w="' + W_SIM + '" w:type="dxa"/><w:gridSpan w:val="2"/>' +
+        '<w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="D9E0E7"/><w:left w:val="none" w:sz="0" w:space="0" w:color="FFFFFF"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="D9E0E7"/><w:right w:val="single" w:sz="4" w:space="0" w:color="D9E0E7"/></w:tcBorders>' +
+        '<w:tcMar><w:top w:w="140" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar></w:tcPr>' +
+        pOpen(pComment) + pPrOf(pComment) + '<w:r>' + commentRPr + '<w:t xml:space="preserve">' + esc(lang.sim) + '</w:t></w:r></w:p>' +
+        box + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p></w:tc>';
+      return stripIds(rowOpen + num + cell + '</w:tr>');
+    };
     const rows52For = (steps) => steps.map((s, k) => {
       const n = numOf(s, k);
       const lv = LEVELS[s.level] || LEVELS.facile;
@@ -174,6 +196,7 @@
       const sz = n.length <= 2 ? null : n.length === 3 ? 26 : n.length === 4 ? 22 : 18;
       let num = cNum.replace(/2E9E6B/g, lv.fill).replace(/<w:t>[^<]*<\/w:t>/, '<w:t>' + esc(n) + '</w:t>');
       if (sz) num = num.replace(/<w:sz w:val="32"\/><w:szCs w:val="32"\/>/, '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>');
+      if (s.type === 'sim') return simRow(num);
       // cellule texte
       let txt = txtTcPr;
       const cl = linesOf(s.comment);
@@ -246,7 +269,7 @@
       const tail61 = t61.slice(r61[r61.length - 1].end);
       const data = r61.slice(1).filter((r) => cellsOf(r.xml).length === 5);
       const tplA = data[0].xml, tplB = (data[1] || data[0]).xml;
-      const rows61For = (steps) => steps.map((s, k) => {
+      const rows61For = (steps) => steps.filter((s) => s.type !== 'sim').map((s, k) => {
         const tpl = k % 2 === 0 ? tplA : tplB;
         const cc = cellsOf(tpl);
         const lv = LEVELS[s.level] || LEVELS.facile;
@@ -279,7 +302,7 @@
         '<w:shd w:val="clear" w:color="auto" w:fill="E6F6F4"/><w:tcMar><w:top w:w="70" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>' +
         '<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:rPr><w:b/><w:bCs/><w:color w:val="0E7C74"/><w:spacing w:val="20"/><w:sz w:val="17"/><w:szCs w:val="17"/></w:rPr><w:t xml:space="preserve">' + esc(label) + '</w:t></w:r></w:p></w:tc></w:tr>';
       const groups = tables.length > 1
-        ? tables.map((t, ti) => groupRow((t.label ? t.label + ' – ' : '') + String(t.title || '').toUpperCase()) + rows61For(t.steps || [])).join('')
+        ? tables.map((t, ti) => { const r = rows61For(t.steps || []); return r ? groupRow((t.label ? t.label + ' – ' : '') + String(t.title || '').toUpperCase()) + r : ''; }).join('')
         : rows61For(tables[0].steps || []);
       new61 = head61 + r61[0].xml + groups + tail61;
       // colonnes latitude / longitude assez larges pour « 48.57341 » sur une ligne

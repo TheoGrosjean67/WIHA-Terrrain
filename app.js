@@ -20,6 +20,7 @@ const DEFAULT_TITLES = {
   EN: ['Detailed route', 'Detailed route for blades and other components', 'Detailed route for nacelles and tower sections', 'Site access'],
   DE: ['Detaillierte Route', 'Detaillierte Route für Rotorblätter und übrige Komponenten', 'Detaillierte Route für Gondeln und Turmsegmente', 'Baustellenzufahrt'],
 };
+const SIM_LABEL = 'Simulation de giration 2D';
 const MAX_PHOTOS = 3;
 const PHOTO_W = 1600, PHOTO_H = 1200;
 
@@ -38,6 +39,7 @@ const I = {
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  sim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c0-8 4-14 16-16"/><path d="M8 20c0-6 3-10 12-12" stroke-dasharray="2 2.5"/><rect x="14" y="2.5" width="6" height="4" rx="1" transform="rotate(-20 17 4.5)"/></svg>',
   turbine: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M24 20v24M20 44h8"/><circle cx="24" cy="18" r="2.5"/><path d="M24 15.5V3M26.2 19.3l11 6.3M21.8 19.3l-11 6.3"/></svg>',
   truck: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M3 14h26v18H3zM29 20h8l6 6v6H29z"/><circle cx="11" cy="35" r="3.5"/><circle cx="35" cy="35" r="3.5"/></svg>',
 };
@@ -401,6 +403,17 @@ async function showProject(id) {
   const dups = new Set(nums.filter((x, i) => nums.indexOf(x) !== i));
   const cards = T.steps.map((s, i) => {
     const lv = LV[s.level] || LV.facile;
+    if (s.type === 'sim') {
+      const num = numOf(s, i);
+      return '<div class="card"><div class="step"><div class="num" style="background:' + lv.color + ';color:' + lv.ink + ';font-size:' + (num.length > 2 ? 16 : 22) + 'px">' + esc(num) + '</div>' +
+        '<button class="body" data-edit="' + i + '"><p class="ttl simttl">' + I.sim + SIM_LABEL + '</p>' +
+        (dups.has(num) ? '<div class="warn">Numéro ' + esc(num) + ' utilisé plusieurs fois</div>' : '') +
+        '<div class="meta">' + esc(lv.label) + ' · cadre vide dans le Word, image à coller ensuite</div></button></div>' +
+        '<div class="acts"><button data-up="' + i + '" aria-label="Monter"' + (i === 0 ? ' disabled' : '') + '>' + I.up + '</button>' +
+        '<button data-down="' + i + '" aria-label="Descendre"' + (i === n - 1 ? ' disabled' : '') + '>' + I.down + '</button>' +
+        '<button data-dup="' + i + '">' + I.copy + 'Dupliquer</button>' +
+        '<button data-del="' + i + '" class="del">' + I.trash + 'Supprimer</button></div></div>';
+    }
     const rm = lines(s.remove), ins = lines(s.install);
     const meta = [];
     if (rm.length) meta.push('Enlever : ' + rm.join(' / '));
@@ -425,7 +438,8 @@ async function showProject(id) {
     '<button id="addt" class="addt">' + I.plus + 'Tableau</button></nav>' +
     '<main class="withtabs"><div class="thead"><div><span class="tnum">' + tLabel(ti) + '</span><h2>' + esc(T.title) + '</h2><span class="meta">' + plural(n, 'étape') + '</span></div>' +
     '<button class="ib dk" id="tmenu" aria-label="Options du tableau">' + I.more + '</button></div>' +
-    (cards || '<div class="empty"><b>Aucune étape</b>Ajoutez la première étape de ce tableau.</div>') + '</main>' +
+    (cards || '<div class="empty"><b>Aucune étape</b>Ajoutez la première étape de ce tableau.</div>') +
+    '<button class="addsim" id="addsim">' + I.sim + 'Ajouter une simulation de giration 2D</button></main>' +
     '<div class="bar"><button class="btn sec" id="gen"' + (total ? '' : ' disabled') + '>' + I.doc + 'Rapport Word</button>' +
     '<button class="btn pri" id="adds">' + I.plus + 'Étape</button></div>');
   const act = $('.tabs [aria-pressed=true]'); if (act && act.scrollIntoView) act.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -433,6 +447,7 @@ async function showProject(id) {
   $$('img[data-ph]').forEach(async (im) => { im.src = await photoUrl(im.dataset.ph); });
   $('#back').onclick = showHome;
   $('#adds').onclick = () => openStep(p, ti, -1);
+  $('#addsim').onclick = () => openStep(p, ti, -1, null, 'sim');
   $('#gen').onclick = () => exportFlow(p);
   $('#addt').onclick = () => tableForm(p, -1);
   $$('[data-tab]').forEach((b) => b.onclick = () => { S.tab[p.id] = +b.dataset.tab; showProject(p.id); });
@@ -526,7 +541,7 @@ async function removeStep(p, T, i) {
 // ---------------------------------------------------------------- écran : saisie d'une étape
 // Le brouillon est enregistré à chaque modification : si l'iPhone recharge la page
 // pendant la prise de photo, la saisie est retrouvée telle quelle.
-async function openStep(p, ti, index, draft) {
+async function openStep(p, ti, index, draft, type) {
   const T = p.tables[ti] || p.tables[0];
   const orig = index >= 0 ? T.steps[index] : null;
   const last = T.steps[T.steps.length - 1] || allSteps(p).slice(-1)[0];
@@ -534,7 +549,10 @@ async function openStep(p, ti, index, draft) {
   S.edit = draft || {
     projectId: p.id, tableId: T.id, targetId: T.id, index,
     step: orig ? JSON.parse(JSON.stringify(orig))
-      : { id: uid(), num: nextNum(T.steps), level: 'facile', comment: '', remove: '', install: '', lat: null, lng: null, photos: [] },
+      : type === 'sim'
+        // la simulation reprend la criticité de l'étape précédente (celle qu'elle illustre)
+        ? { id: uid(), type: 'sim', num: nextNum(T.steps), level: (T.steps[T.steps.length - 1] || {}).level || 'compliquee', photos: [] }
+        : { id: uid(), num: nextNum(T.steps), level: 'facile', comment: '', remove: '', install: '', lat: null, lng: null, photos: [] },
     added: [], removed: [],
     hint: hasCoord(last) ? [last.lat, last.lng] : null,
   };
@@ -551,8 +569,9 @@ function renderStep(p) {
   const lv = LV[s.level] || LV.facile;
   const lang = p.inputLang !== 'FR' ? ' <span class="hint">· saisie en ' + esc(LANGS[p.inputLang]) + '</span>' : '';
   const ti = Math.max(0, p.tables.findIndex((t) => t.id === E.targetId));
+  const sim = s.type === 'sim';
   render(
-    '<header class="top"><button class="ib" id="cancel" aria-label="Annuler">' + I.x + '</button><h1>' + (E.index >= 0 ? 'Modifier l\'étape' : 'Nouvelle étape') + '<span class="sub">' + tLabel(ti) + ' · ' + esc(p.tables[ti].title) + '</span></h1></header>' +
+    '<header class="top"><button class="ib" id="cancel" aria-label="Annuler">' + I.x + '</button><h1>' + (sim ? SIM_LABEL : E.index >= 0 ? 'Modifier l\'étape' : 'Nouvelle étape') + '<span class="sub">' + tLabel(ti) + ' · ' + esc(p.tables[ti].title) + '</span></h1></header>' +
     '<main>' +
     (p.tables.length > 1 ? '<div class="f"><span class="lab">Tableau</span><div class="seg2">' + p.tables.map((t, i) =>
       '<button data-tt="' + esc(t.id) + '" aria-pressed="' + (t.id === E.targetId) + '"><b>' + tLabel(i) + '</b> ' + esc(t.title) + '</button>').join('') + '</div></div>' : '') +
@@ -561,6 +580,9 @@ function renderStep(p) {
     '<input type="text" id="num" inputmode="text" autocomplete="off" value="' + esc(s.num) + '" style="max-width:140px;font-weight:700;font-size:18px"></div></div>' +
     '<div class="f"><span class="lab">Criticité</span><div class="levels">' + LEVELS.map((l) =>
       '<button data-lv="' + l.key + '" aria-pressed="' + (l.key === s.level) + '" style="background:' + l.color + ';color:' + l.ink + '">' + l.label + '</button>').join('') + '</div></div>' +
+    (sim ? '<div class="siminfo">' + I.sim + '<div><b>' + SIM_LABEL + '</b>Le commentaire est fixe (traduit automatiquement selon la langue du rapport). ' +
+      'Dans le Word, l\'étape contient un grand cadre en pointillés sur toute la largeur : vous y collez l\'image de la simulation en modifiant le rapport, comme pour les cartes. ' +
+      'Elle n\'apparaît pas dans le tableau récapitulatif 6.1.</div></div>' : (
     '<div class="f"><label for="com">Commentaire <span class="hint">(titre de l\'étape, remplace « XX »)</span>' + lang + '</label><textarea id="com" rows="2" placeholder="Ex. : giratoire D2 / A34">' + esc(s.comment) + '</textarea></div>' +
     '<div class="f"><label for="rm">À aménager / enlever <span class="hint">(une ligne = une puce)</span></label><textarea id="rm" placeholder="Ex. : 1 × AB3a">' + esc(s.remove) + '</textarea></div>' +
     '<div class="f"><label for="ins">À aménager / poser <span class="hint">(une ligne = une puce)</span></label><textarea id="ins" placeholder="Ex. : plaques de répartition">' + esc(s.install) + '</textarea></div>' +
@@ -573,7 +595,7 @@ function renderStep(p) {
     Array.from({ length: MAX_PHOTOS }, (_, i) => s.photos[i]
       ? '<div class="slot filled"><img data-ph="' + esc(s.photos[i]) + '" alt="Photo ' + (i + 1) + '"><span class="ord">' + (i + 1) + '</span><button class="x" data-rmph="' + i + '" aria-label="Retirer la photo ' + (i + 1) + '">' + I.x + '</button></div>'
       : (i === s.photos.length ? '<button class="slot" id="shoot">' + I.cam + 'Photo</button>' : '<div class="slot" style="opacity:.35"></div>')).join('') +
-    '</div>' + (s.photos.length < MAX_PHOTOS ? '<div class="coordtools"><button class="link" id="pick">Choisir dans la photothèque</button></div>' : '') + '</div>' +
+    '</div>' + (s.photos.length < MAX_PHOTOS ? '<div class="coordtools"><button class="link" id="pick">Choisir dans la photothèque</button></div>' : '') + '</div>')) +
     '</main>' +
     '<div class="bar"><button class="btn pri" id="ok">' + I.check + 'Valider l\'étape</button></div>');
 
@@ -582,10 +604,11 @@ function renderStep(p) {
   showNum();
   $('#num').addEventListener('input', (e) => { s.num = e.target.value; showNum(); saveDraft(); });
   $$('img[data-ph]').forEach(async (im) => { im.src = await photoUrl(im.dataset.ph); });
-  const bindText = (id, key) => { const el = $('#' + id); el.addEventListener('input', () => { s[key] = el.value; saveDraft(); }); };
+  const bindText = (id, key) => { const el = $('#' + id); if (el) el.addEventListener('input', () => { s[key] = el.value; saveDraft(); }); };
   bindText('com', 'comment'); bindText('rm', 'remove'); bindText('ins', 'install');
   $$('[data-tt]').forEach((b) => b.onclick = () => { E.targetId = b.dataset.tt; saveDraft(); renderStep(p); });
   pressGroup('data-lv', (v) => { s.level = v; const l = LV[v]; nb.style.background = l.color; nb.style.color = l.ink; saveDraft(); });
+  if (sim) { $('#cancel').onclick = () => cancelStep(p); $('#ok').onclick = () => commitStep(p); return; }
   $('#omap').onclick = () => openMap(p);
   $('#here').onclick = () => locate().then((c) => { s.lat = c[0]; s.lng = c[1]; saveDraft(); renderStep(p); toast('Position enregistrée (±' + Math.round(c[2]) + ' m)'); }).catch((e) => toast(e.message, 4000));
   $('#typec').onclick = async () => {
@@ -797,7 +820,7 @@ async function ensureTranslations(p, to, b) {
     obj.tr[to] = entry;
     fields.forEach((k) => { const ls = lines(obj[k]); entry[k] = ls.slice(); ls.forEach((l, i) => jobs.push({ entry, k, i, text: l })); });
   };
-  p.tables.forEach((t) => { prep(t, ['title']); t.steps.forEach((s) => prep(s, FIELDS)); });
+  p.tables.forEach((t) => { prep(t, ['title']); t.steps.forEach((s) => { if (s.type !== 'sim') prep(s, FIELDS); }); });
   let error = null;
   if (jobs.length) {
     b.set('Traduction… 0 / ' + jobs.length);
@@ -807,7 +830,7 @@ async function ensureTranslations(p, to, b) {
     } catch (e) { error = e; }
   }
   const flat = (o) => { const e = o.tr[to]; Object.keys(e).forEach((k) => { if (Array.isArray(e[k])) e[k] = e[k].join('\n'); }); };
-  p.tables.forEach((t) => { flat(t); t.steps.forEach(flat); });
+  p.tables.forEach((t) => { flat(t); t.steps.forEach((s) => { if (s.type !== 'sim') flat(s); }); });
   // en cas d'échec, les champs non traduits restent à compléter à la main dans l'écran de relecture
   if (error) jobs.forEach((j) => { j.entry.failed = true; });
   await saveProject(p);
@@ -837,6 +860,7 @@ async function showReview(id, to, error) {
       '<div class="f"><label for="tt-' + ti + '">Titre du tableau</label><div class="orig">' + esc(t.title) + '</div>' +
       '<input type="text" id="tt-' + ti + '" data-t="' + ti + '" value="' + esc(te.title) + '"></div></div>';
     const cards = t.steps.map((s, i) => {
+      if (s.type === 'sim') return '';
       const e = s.tr[to];
       const parts = FIELDS.filter((k) => lines(s[k]).length).map((k) =>
         '<div class="f"><label for="tr-' + ti + '-' + i + '-' + k + '">' + label[k] + '</label><div class="orig">' + esc(s[k]) + '</div>' +
